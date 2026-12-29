@@ -470,9 +470,10 @@ def get_openapi_path(
                 ) in route.responses.items():
                     process_response = copy.deepcopy(additional_response)
                     process_response.pop("model", None)
-                    status_code_key = str(additional_status_code).upper()
-                    if status_code_key == "DEFAULT":
-                        status_code_key = "default"
+                    # additional_status_code is already normalized by
+                    # normalize_additional_responses() when the route was
+                    # created, so no casing re-derivation is needed here.
+                    status_code_key = str(additional_status_code)
                     openapi_response = operation_responses.setdefault(
                         status_code_key, {}
                     )

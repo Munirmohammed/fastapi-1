@@ -107,6 +107,7 @@ from fastapi.utils import (
     generate_unique_id,
     get_value_or_default,
     is_body_allowed_for_status_code,
+    normalize_additional_responses,
 )
 from starlette import routing
 from starlette._exception_handler import wrap_app_handling_exceptions
@@ -1115,7 +1116,7 @@ def _populate_api_route_state(
     validate_max_body_size(max_body_size)
     route.max_body_size = max_body_size
     route.tags = tags or []
-    route.responses = responses or {}
+    route.responses = normalize_additional_responses(responses or {})
     route.name = get_name(endpoint) if name is None else name
     route.path_regex, route.path_format, route.param_convertors = (
         compiled_path or compile_path(path)

@@ -23,23 +23,75 @@ if TYPE_CHECKING:  # pragma: nocover
     from .routing import APIRoute
 
 
+_status_code_range_keys = {"1XX", "2XX", "3XX", "4XX", "5XX"}
+
+
 def is_body_allowed_for_status_code(status_code: int | str | None) -> bool:
     if status_code is None:
         return True
     # Ref: https://github.com/OAI/OpenAPI-Specification/blob/main/versions/3.1.0.md#patterned-fields-1
-    # Accept any casing here, the same way fastapi/openapi/utils.py normalizes
-    # these keys with .upper() when building the OpenAPI schema.
+    # Accept any casing here, the same way normalize_additional_responses()
+    # does for the keys of a route's additional `responses`.
     if isinstance(status_code, str) and status_code.upper() in {
         "DEFAULT",
-        "1XX",
-        "2XX",
-        "3XX",
-        "4XX",
-        "5XX",
+        *_status_code_range_keys,
     }:
         return True
     current_status_code = int(status_code)
     return not (current_status_code < 200 or current_status_code in {204, 205, 304})
+
+
+def _normalize_status_code_key(status_code: int | str) -> int | str:
+    if isinstance(status_code, int):
+        return status_code
+    upper = status_code.upper()
+    if upper == "DEFAULT":
+        return "default"
+    if upper in _status_code_range_keys:
+        return upper
+    try:
+        int(status_code)
+    except ValueError:
+        raise ValueError(
+            f"Invalid additional response status code: {status_code!r}. "
+            'Expected an HTTP status code (e.g. 404 or "404"), "default", '
+            'or a range like "5XX".'
+        ) from None
+    return status_code
+
+
+def normalize_additional_responses(
+    responses: dict[int | str, dict[str, Any]],
+) -> dict[int | str, dict[str, Any]]:
+    """
+    Normalize the keys of a route's additional `responses` dict once, when
+    the route is created, so every consumer (is_body_allowed_for_status_code,
+    the OpenAPI schema builder) sees the same casing instead of each
+    re-deriving it.
+
+    - "default" in any casing becomes the string "default".
+    - "1xx".."5xx" in any casing become "1XX".."5XX", matching the uppercase
+      wildcard character the OpenAPI spec uses for these ranges.
+    - An int key, or a string made only of digits, is left untouched.
+    - Anything else raises a ValueError naming the invalid key.
+
+    Also raises a ValueError if two different original keys normalize to
+    the same key (e.g. "5xx" and "5XX"), since one would otherwise silently
+    overwrite the other in the generated OpenAPI schema.
+    """
+    normalized: dict[int | str, dict[str, Any]] = {}
+    original_keys: dict[int | str, int | str] = {}
+    for key, value in responses.items():
+        normalized_key = _normalize_status_code_key(key)
+        if normalized_key in normalized:
+            raise ValueError(
+                f"Duplicate status code in responses after case "
+                f"normalization: {original_keys[normalized_key]!r} and "
+                f"{key!r} both normalize to {normalized_key!r}"
+            )
+        normalized[normalized_key] = value
+        original_keys[normalized_key] = key
+    return normalized
 
 
 def get_path_param_names(path: str) -> set[str]:

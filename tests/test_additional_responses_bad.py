@@ -1,40 +1,18 @@
 import pytest
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
-
-app = FastAPI()
 
 
-@app.get("/a", responses={"hello": {"description": "Not a valid additional response"}})
-async def a():
-    pass  # pragma: no cover
+def test_invalid_additional_response_key_raises_at_route_creation():
+    # Keys are normalized and validated once, when the route is created
+    # (normalize_additional_responses()), so an invalid key like "hello"
+    # is rejected immediately with a clear error instead of waiting until
+    # someone requests /openapi.json.
+    app = FastAPI()
+    with pytest.raises(ValueError, match="Invalid additional response status code"):
 
-
-openapi_schema = {
-    "openapi": "3.1.0",
-    "info": {"title": "FastAPI", "version": "0.1.0"},
-    "paths": {
-        "/a": {
-            "get": {
-                "responses": {
-                    # this is how one would imagine the openapi schema to be
-                    # but since the key is not valid, openapi.utils.get_openapi will raise ValueError
-                    "hello": {"description": "Not a valid additional response"},
-                    "200": {
-                        "description": "Successful Response",
-                        "content": {"application/json": {"schema": {}}},
-                    },
-                },
-                "summary": "A",
-                "operationId": "a_a_get",
-            }
-        }
-    },
-}
-
-client = TestClient(app)
-
-
-def test_openapi_schema():
-    with pytest.raises(ValueError):
-        client.get("/openapi.json")
+        @app.get(
+            "/a",
+            responses={"hello": {"description": "Not a valid additional response"}},
+        )
+        async def a():
+            pass  # pragma: no cover
